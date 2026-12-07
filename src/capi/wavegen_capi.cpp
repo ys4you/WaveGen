@@ -160,7 +160,7 @@ wavegen_result wavegen_generator_get_param_info(const wavegen_generator* generat
     return WaveGen::CApi::guard([&] () -> wavegen_result
     {
         const auto info = generator->impl->GetParamInfo(index);
-        out_info->namme = info.name;
+        out_info->name = info.name;
         out_info->type = static_cast<int32_t>(info.type);
         out_info->min = info.min;
         out_info->max = info.max;
@@ -183,7 +183,7 @@ wavegen_result wavegen_generator_get_param(const wavegen_generator* generator, s
 
 wavegen_result wavegen_generator_set_param(wavegen_generator* generator, size_t index, float value)
 {
-    if (!generator || !value || index >= generator->impl->GetParamCount())
+    if (!generator || index >= generator->impl->GetParamCount())
         return WAVEGEN_ERR_INVALID_ARG;
 
     return WaveGen::CApi::guard([&]() -> wavegen_result
