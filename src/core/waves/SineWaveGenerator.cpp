@@ -41,7 +41,7 @@ WaveGen::Waves::SineWaveGenerator::SineWaveGenerator(const SineSettings settings
 void WaveGen::Waves::SineWaveGenerator::Update(float dt)
 {
     const float k = kTwoPi / settings_.wavelength;
-    phase_ += std::fmod(phase_ + k * settings_.speed * dt, kTwoPi);
+    phase_ = std::fmod(phase_ + k * settings_.speed * dt, kTwoPi);
 }
 
 float WaveGen::Waves::SineWaveGenerator::GetHeightAt(float x, float z) const
