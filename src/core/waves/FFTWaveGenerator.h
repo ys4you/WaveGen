@@ -1,0 +1,8 @@
+//
+// Created by yesse on 17-11-2026.
+//
+
+#ifndef WAVEGEN_FFTWAVEGENERATOR_H
+#define WAVEGEN_FFTWAVEGENERATOR_H
+
+#endif //WAVEGEN_FFTWAVEGENERATOR_H
