@@ -65,7 +65,7 @@ typedef struct  wavegen_grid_desc
 
 typedef struct wavegen_param_info
 {
-    const char* namme;
+    const char* name;
     int32_t type;
     float min;
     float max;
