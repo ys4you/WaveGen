@@ -59,6 +59,18 @@ typedef struct  wavegen_grid_desc
     uint32_t rows;
 }wavegen_grid_desc;
 
+#define WAVEGEN_PARAM_FLOAT 0
+#define WAVEGEN_PARAM_INT 1
+#define WAVEGEN_PARAM_BOOL 2
+
+typedef struct wavegen_param_info
+{
+    const char* namme;
+    int32_t type;
+    float min;
+    float max;
+} wavegen_param_info;
+
 #define WAVEGEN_TYPE_SINE 1
 
 typedef struct wavegen_desc
@@ -80,6 +92,11 @@ WAVEGEN_EXPORT wavegen_result wavegen_create(const wavegen_desc* desc, wavegen_g
 WAVEGEN_EXPORT void wavegen_generator_destroy(wavegen_generator* generator);
 
 WAVEGEN_EXPORT wavegen_result wavegen_generator_update(wavegen_generator* generator, float dt);
+
+WAVEGEN_EXPORT size_t wavegen_generator_param_count(const wavegen_generator* generator);
+WAVEGEN_EXPORT wavegen_result wavegen_generator_get_param_info(const wavegen_generator* generator, size_t index, wavegen_param_info* out_info);
+WAVEGEN_EXPORT wavegen_result wavegen_generator_get_param(const wavegen_generator* generator, size_t index, float* out_value);
+WAVEGEN_EXPORT wavegen_result wavegen_generator_set_param(wavegen_generator* generator, size_t index, float value);
 
 WAVEGEN_EXPORT wavegen_result wavegen_sample_points(const wavegen_generator* generator, const wavegen_xz* points,
     size_t count, const wavegen_sample_buffers* out);

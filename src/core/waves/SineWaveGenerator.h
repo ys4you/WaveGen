@@ -23,11 +23,16 @@ namespace WaveGen::Waves
 
         Vector3 GetNormalAt(float x, float z) const override;
 
+        size_t GetParamCount() const override;
+        ParamInfo GetParamInfo(size_t index) const override;
+        float GetParam(size_t index) const override;
+        bool SetParam(size_t index, float value) override;
+
     private:
 
         float Phase(float x, float z) const;
         SineSettings settings_;
-        float time_ = 0.f;
+        float phase_ = 0.f;
     };
 }
 

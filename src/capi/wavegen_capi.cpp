@@ -146,3 +146,48 @@ wavegen_result wavegen_sample_grid(const wavegen_generator* generator, const wav
         return WAVEGEN_OK;
     });
 }
+
+size_t wavegen_generator_param_count(const wavegen_generator* generator)
+{
+    return generator ? generator->impl->GetParamCount() : 0;
+}
+
+wavegen_result wavegen_generator_get_param_info(const wavegen_generator* generator, size_t index, wavegen_param_info* out_info)
+{
+    if (!generator || !out_info || index >= generator->impl->GetParamCount())
+        return WAVEGEN_ERR_INVALID_ARG;
+
+    return WaveGen::CApi::guard([&] () -> wavegen_result
+    {
+        const auto info = generator->impl->GetParamInfo(index);
+        out_info->namme = info.name;
+        out_info->type = static_cast<int32_t>(info.type);
+        out_info->min = info.min;
+        out_info->max = info.max;
+
+       return WAVEGEN_OK;
+    });
+}
+
+wavegen_result wavegen_generator_get_param(const wavegen_generator* generator, size_t index, float* out_value)
+{
+    if (!generator || !out_value || index >= generator->impl->GetParamCount())
+        return WAVEGEN_ERR_INVALID_ARG;
+
+    return WaveGen::CApi::guard([&]() -> wavegen_result
+    {
+        *out_value = generator->impl->GetParam(index);
+        return WAVEGEN_OK;
+    });
+}
+
+wavegen_result wavegen_generator_set_param(wavegen_generator* generator, size_t index, float value)
+{
+    if (!generator || !value || index >= generator->impl->GetParamCount())
+        return WAVEGEN_ERR_INVALID_ARG;
+
+    return WaveGen::CApi::guard([&]() -> wavegen_result
+    {
+        return generator->impl->SetParam(index, value) ? WAVEGEN_OK : WAVEGEN_ERR_INVALID_ARG;
+    });
+}
