@@ -1,3 +1,5 @@
+#include <math.h>
+
 #include "wavegen/wavegen.h"
 #include "wavegen/wavegen_buoyancy.h"
 
@@ -6,6 +8,17 @@
 #include <string.h>
 
 #pragma region helpers
+
+static float absf(float v)
+{
+    return v < 0.0f ? -v : v;
+}
+
+static int nearly_equal(float a, float b, float epsilon)
+{
+    return absf(a - b) <= epsilon;
+}
+
 static void fill_sine_desc(wavegen_desc* desc)
 {
     memset(desc, 0, sizeof *desc);
@@ -47,10 +60,7 @@ static int report(const char* name, int ok)
     return ok;
 }
 
-static float absf(float v)
-{
-    return v < 0.0f ? -v : v;
-}
+
 #pragma endregion helpers
 
 static int test_create(void)
@@ -140,6 +150,166 @@ static int test_gerstner_invalid(void)
     wavegen_generator_destroy(gen);
 
     return report("gerstner_invalid", ok);
+}
+
+static int test_gerstner_zero_amplitude(void)
+{
+    wavegen_desc desc;
+    wavegen_generator* gen = NULL;
+
+    wavegen_gerstner_wave wave =
+    {0.f, 8.f, {1.f, 0.f}, 0.f};
+
+    wavegen_xz points[] =
+    {
+        {0.f, 0.f},
+        {1.f, 0.f},
+        {1.f,1.f}
+    };
+
+    float heights[3] = {1.f, 1.f, 1.f};
+
+    wavegen_sample_buffers out;
+    memset(&out, 0, sizeof out);
+
+    out.size = sizeof out;
+    out.height = heights;
+
+    fill_gerstner_desc(&desc, &wave, 1);
+
+    int ok = wavegen_create(&desc, &gen) == WAVEGEN_OK;
+
+    ok = ok && wavegen_sample_points(gen, points, 3, &out) == WAVEGEN_OK;
+
+    for (int i = 0; i < 3 && ok; ++i)
+        ok = nearly_equal(heights[i], 0.f, 0.001f);
+
+    wavegen_generator_destroy(gen);
+
+    return report("gerstner_zero_amplitude" ,ok);
+}
+
+static int test_gerstner_single_wave(void)
+{
+    wavegen_desc desc;
+    wavegen_generator* gen = NULL;
+
+    wavegen_gerstner_wave wave = {0.5f, 8.f, {1.f, 0.f}, 0.f};
+
+    wavegen_xz point = {2.f, 0.f};
+    float height = 0.f;
+
+    wavegen_sample_buffers out;
+    memset(&out, 0, sizeof out);
+    out.size = sizeof out;
+    out.height = &height;
+
+    fill_gerstner_desc(&desc, &wave, 1);
+
+    int ok = wavegen_create(&desc, &gen) == WAVEGEN_OK;
+
+    ok = ok && wavegen_sample_points(gen, &point, 1, &out) == WAVEGEN_OK;
+
+    ok = ok && isfinite(height);
+    ok = ok && absf(height) <= wave.amplitude + 0.0001f;
+
+    wavegen_generator_destroy(gen);
+
+    return report("gerstner_single_wave", ok);
+}
+
+
+static int test_gerstner_multiple_waves(void)
+{
+    wavegen_desc single_desc;
+    wavegen_desc multiple_desc;
+
+    wavegen_generator* single_gen = NULL;
+    wavegen_generator* multiple_gen = NULL;
+
+    wavegen_gerstner_wave single_wave =
+    {0.25f, 8.f, {1.f, 0.f}, 0.f};
+
+    wavegen_gerstner_wave multiple_waves[2] =
+    {
+        {0.25f, 8.f, {1.f, 0.f}, 0.f},
+        {0.25f, 8.f, {1.f, 0.f}, 0.f}
+    };
+
+    wavegen_xz point = {2.f, 0.f};
+
+    float single_height = 0.f;
+    float multiple_height = 0.f;
+
+    wavegen_sample_buffers single_out;
+    wavegen_sample_buffers multiple_out;
+
+    memset(&single_out, 0, sizeof single_out);
+    memset(&multiple_out, 0, sizeof multiple_out);
+
+    single_out.size = sizeof single_out;
+    single_out.height = &single_height;
+
+    multiple_out.size = sizeof multiple_out;
+    multiple_out.height = &multiple_height;
+
+    fill_gerstner_desc(&single_desc, &single_wave, 1);
+    fill_gerstner_desc(&multiple_desc, multiple_waves, 2);
+
+    int ok = wavegen_create(&single_desc, &single_gen) == WAVEGEN_OK;
+    ok = ok && wavegen_create(&multiple_desc, &multiple_gen) == WAVEGEN_OK;
+
+    ok = ok && wavegen_sample_points(single_gen, &point, 1, &single_out) == WAVEGEN_OK;
+    ok = ok && wavegen_sample_points(multiple_gen, &point, 1, &multiple_out) == WAVEGEN_OK;
+
+    ok = ok && isfinite(single_height);
+    ok = ok && isfinite(multiple_height);
+    ok = ok && nearly_equal(multiple_height, single_height * 2.f, 0.0001f);
+
+    wavegen_generator_destroy(single_gen);
+    wavegen_generator_destroy(multiple_gen);
+
+    return report("gerstner_multiple_waves", ok);
+}
+
+static int test_gerstner_update(void)
+{
+    wavegen_desc desc;
+    wavegen_generator* gen = NULL;
+
+    wavegen_gerstner_wave wave = {0.5f, 8.f, {1.f, 0.f}, 0.f};
+    wavegen_xz point = {2.f, 0.f};
+
+    float initial_height = 0.f;
+    float updated_height = 0.f;
+
+    wavegen_sample_buffers out;
+    memset(&out, 0, sizeof out);
+
+    out.size = sizeof out;
+    out.height = &initial_height;
+
+    fill_gerstner_desc(&desc, &wave, 1);
+
+    int ok = wavegen_create(&desc, &gen) == WAVEGEN_OK;
+
+    ok = ok && wavegen_sample_points(gen, &point, 1, &out) == WAVEGEN_OK;
+
+    ok = ok && wavegen_generator_update(gen, 0.1f) == WAVEGEN_OK;
+
+    out.height = &updated_height;
+
+    ok = ok && wavegen_sample_points(gen, &point, 1, &out) == WAVEGEN_OK;
+
+    ok = ok && isfinite(initial_height);
+    ok = ok && isfinite(updated_height);
+    ok = ok && !nearly_equal(initial_height, updated_height, 0.0001f);
+
+    wavegen_generator_destroy(gen);
+
+    return report("gerstner_update", ok);
+
+
 }
 
 static int test_create_null_desc(void)
@@ -243,10 +413,7 @@ static int test_sample_grid_too_smal(void)
     return report("sample_grid_too_small", ok);
 }
 
-static int nearly_equal(float a, float b, float epsilon)
-{
-    return absf(a - b) <= epsilon;
-}
+
 
 static int test_sine_wave_values(void)
 {
@@ -422,7 +589,7 @@ static int test_buoyancy_world(void)
 
 int main()
 {
-    const int total = 10;
+    const int total = 14;
     int pass = 0;
 
     pass += test_create();
@@ -435,6 +602,10 @@ int main()
     pass += test_buoyancy_world();
     pass += test_create_gerstner();
     pass += test_gerstner_invalid();
+    pass += test_gerstner_zero_amplitude();
+    pass += test_gerstner_single_wave();
+    pass += test_gerstner_multiple_waves();
+    pass += test_gerstner_update();
 
     printf("%d / %d passed\n", pass, total);
     return (pass == total) ? 0 : 1;
