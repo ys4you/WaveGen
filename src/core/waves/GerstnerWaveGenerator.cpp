@@ -8,6 +8,9 @@ namespace
 {
     const float kTwoPi = 2.f * std::numbers::pi_v<float>;
     const float kGravity = 9.81f;
+
+    const int kMaxIterations = 16;
+    const float kTolerance = 0.0001f; // m
 }
 
 WaveGen::Waves::GerstnerWaveGenerator::GerstnerWaveGenerator(const GerstnerSettings& settings)
@@ -62,6 +65,82 @@ WaveGen::Vector3 WaveGen::Waves::GerstnerWaveGenerator::DisplacePoint(float rest
     return pos;
 }
 
+WaveGen::Waves::GerstnerWaveGenerator::Evaluation WaveGen::Waves::GerstnerWaveGenerator::Evaluate(float restX,
+    float restZ) const
+{
+    Evaluation out{{restX, 0.f, restZ}, {1.f, 0.f, 0.f}, {0.f, 0.f, 1.f}};
+
+    for (const Wave& wave : waves_)
+    {
+        const float theta = wave.k * (wave.dirX * restX + wave.dirZ * restZ) - wave.phase;
+        const float s = std::sin(theta);
+        const float c = std::cos(theta);
+
+        out.pos.x += wave.horizontal * wave.dirX * c;
+        out.pos.y += wave.amplitude * s;
+        out.pos.z += wave.horizontal * wave.dirZ * c;
+
+        const float squeeze = wave.horizontal * wave.k * s;
+        const float slope = wave.amplitude * wave.k * c;
+
+        out.tangentX.x -= squeeze * wave.dirX * wave.dirX;
+        out.tangentX.y += slope * wave.dirX;
+        out.tangentX.z -= squeeze * wave.dirX * wave.dirZ;
+
+        out.tangentZ.x -= squeeze * wave.dirX * wave.dirZ;
+        out.tangentZ.y += slope * wave.dirZ;
+        out.tangentZ.z -= squeeze * wave.dirZ * wave.dirZ;
+    }
+
+    return out;
+}
+
+WaveGen::Waves::GerstnerWaveGenerator::Evaluation WaveGen::Waves::GerstnerWaveGenerator::Solve(float x, float z) const
+{
+    float restX = x;
+    float restZ = z;
+    float step = 1.f;
+
+    Evaluation best = Evaluate(restX, restZ);
+    float errorX = best.pos.x - x;
+    float errorZ = best.pos.z - z;
+
+    for (int i = 0; i < kMaxIterations; ++i)
+    {
+        const float error = errorX * errorX + errorZ * errorZ;
+        if (error <= kTolerance * kTolerance)
+            break;
+
+        const float a = best.tangentX.x;
+        const float b = best.tangentZ.x;
+        const float d = best.tangentZ.z;
+        const float det = a * d - b * b;
+
+        const float nextX = restX - step * (d * errorX - b * errorZ) / det;
+        const float nextZ = restZ - step * (a * errorZ - b * errorX) / det;
+
+        const Evaluation next = Evaluate(nextX, nextZ);
+        const float nextErrorX = next.pos.x - x;
+        const float nextErrorZ = next.pos.z - z;
+
+        if (nextErrorX * nextErrorX + nextErrorZ * nextErrorZ < error)
+        {
+            restX = nextX;
+            restZ = nextZ;
+            best = next;
+            errorX = nextErrorX;
+            errorZ = nextErrorZ;
+            step = 1.f;
+        }
+        else
+        {
+            step *= 0.5f; //overshot sharp crest, trying smaller
+        }
+    }
+
+    return best;
+}
+
 void WaveGen::Waves::GerstnerWaveGenerator::Update(float dt)
 {
     for (Wave& wave : waves_)
@@ -70,12 +149,16 @@ void WaveGen::Waves::GerstnerWaveGenerator::Update(float dt)
 
 float  WaveGen::Waves::GerstnerWaveGenerator::GetHeightAt(float x, float z) const
 {
-    return {};
+    return Solve(x,z).pos.y;
 }
 
 WaveGen::Vector3 WaveGen::Waves::GerstnerWaveGenerator::GetNormalAt(float x, float z) const
 {
-    return {};
+    const Evaluation surface = Solve(x,z);
+    const Vector3 n = Cross(surface.tangentZ, surface.tangentX);
+    const float lenght = std::sqrt(n.x * n.x + n.z * n.z);
+
+    return {n.x / lenght, n.z / lenght};
 }
 
 

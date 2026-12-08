@@ -1,3 +1,11 @@
+// Gerstner waves, based on:
+// https://catlikecoding.com/unity/tutorials/flow/waves/ Yes I know its shaders but it helped quite a bit when I was stuck on visualiozation
+// https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models
+// https://jaynakum.github.io/blog/5/GerstnerWaves
+// The height lookup (Solve) inverts the horizontal displacement with Newton's method.
+// https://www.seas.ucla.edu/~vandenbe/133A/lectures/newton.pdf (slides 14.4, 14.31)
+// These where profided by claude see chat: https://claude.ai/chat/19bb45b2-418a-4dfa-b0ad-567b11994e96
+
 #pragma once
 
 #include "IWaveGenerator.h"
@@ -53,6 +61,17 @@ namespace WaveGen::Waves
             float dirZ = 0.f;
             float phase = 0.f; //advances in Update
         };
+
+        struct Evaluation
+        {
+            Vector3 pos;
+            Vector3 tangentX; //change to pos per metre of restX
+            Vector3 tangentZ; //change to pos per metre of restZ
+        };
+
+        Evaluation Evaluate(float restX, float restZ) const;
+
+        Evaluation Solve(float x, float z) const;
 
         std::vector<Wave> waves_;
         float speedScale_ = 1.f;
