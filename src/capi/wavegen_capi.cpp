@@ -4,10 +4,14 @@
 
 #include "core/waves/IWaveGenerator.h"
 #include "core/waves/SineWaveGenerator.h"
+#include "core/waves/GerstnerWaveGenerator.h"
 
 #include "wavegen_internal.h"
 
 #include <memory>
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
 
 wavegen_result wavegen_create(const wavegen_desc* desc, wavegen_generator** out_generator)
 {
@@ -20,6 +24,9 @@ wavegen_result wavegen_create(const wavegen_desc* desc, wavegen_generator** out_
     return WaveGen::CApi::guard([&]() -> wavegen_result
     {
        std::unique_ptr<WaveGen::Waves::IWaveGenerator> impl;
+
+        if (desc->size < offsetof(wavegen_desc, params))
+            return WAVEGEN_ERR_INVALID_ARG;
 
         switch (desc->type)
         {
@@ -41,6 +48,48 @@ wavegen_result wavegen_create(const wavegen_desc* desc, wavegen_generator** out_
                 settings.dirZ       = s.direction.z;
 
                 impl = std::make_unique<WaveGen::Waves::SineWaveGenerator>(settings);
+                break;
+            }
+        case WAVEGEN_TYPE_GERSTNER:
+            {
+                if (desc->size < offsetof(wavegen_desc, params) + sizeof(wavegen_gerstner_desc))
+                    return WAVEGEN_ERR_INVALID_ARG;
+
+                const wavegen_gerstner_desc& g = desc->params.gerstner;
+
+                if (!g.waves || g.wave_count == 0 || g.wave_count > WAVEGEN_MAX_GERSTNER_WAVES || !std::isfinite(g.speed_scale))
+                    return WAVEGEN_ERR_INVALID_ARG;
+
+                WaveGen::Waves::GerstnerSettings settings;
+                settings.speedScale = g.speed_scale;
+                
+                settings.waves.clear();
+                settings.waves.reserve(g.wave_count);
+
+                for (uint32_t i = 0; i < g.wave_count; i++)
+                {
+                    const wavegen_gerstner_wave& w = g.waves[i];
+
+                    if (!std::isfinite(w.amplitude) ||
+                        !std::isfinite(w.wavelength) ||
+                        !std::isfinite(w.direction.x) ||
+                        !std::isfinite(w.direction.z) ||
+                        !std::isfinite(w.choppiness) ||
+                        !(w.wavelength > 0.f) ||
+                        (w.direction.x == 0.f && w.direction.z == 0.f))
+                            return WAVEGEN_ERR_INVALID_ARG;
+
+                    WaveGen::Waves::GerstnerWave wave;
+                    wave.amplitude = w.amplitude;
+                    wave.wavelength = w.wavelength;
+                    wave.dirX = w.direction.x;
+                    wave.dirZ = w.direction.z;
+                    wave.choppiness = w.choppiness;
+
+                    settings.waves.push_back(wave);
+                }
+
+                impl = std::make_unique<WaveGen::Waves::GerstnerWaveGenerator>(settings);
                 break;
             }
             default:

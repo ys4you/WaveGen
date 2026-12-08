@@ -43,6 +43,23 @@ typedef struct wavegen_sine_desc
     wavegen_xz direction;
 } wavegen_sine_desc;
 
+#define WAVEGEN_MAX_GERSTNER_WAVES 8
+
+typedef struct wavegen_gerstner_wave
+{
+    float amplitude; //m
+    float wavelength; // m, above 0
+    wavegen_xz direction; // not (0,0)
+    float choppiness; //normilized 0..1
+} wavegen_gerstner_wave;
+
+typedef struct wavegen_gerstner_desc
+{
+    const wavegen_gerstner_wave* waves;
+    uint32_t wave_count;
+    float speed_scale; // 1 = normal, 0 = frozen;
+} wavegen_gerstner_desc;
+
 typedef struct wavegen_sample_buffers
 {
     uint32_t size;
@@ -72,6 +89,7 @@ typedef struct wavegen_param_info
 } wavegen_param_info;
 
 #define WAVEGEN_TYPE_SINE 1
+#define WAVEGEN_TYPE_GERSTNER 2
 
 typedef struct wavegen_desc
 {
@@ -80,6 +98,7 @@ typedef struct wavegen_desc
     union
     {
         wavegen_sine_desc sine;
+        wavegen_gerstner_desc gerstner;
     } params;
 } wavegen_desc;
 

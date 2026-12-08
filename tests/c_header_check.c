@@ -17,6 +17,18 @@ static void fill_sine_desc(wavegen_desc* desc)
     desc->params.sine.direction.x = 1.f;
 }
 
+static void fill_gerstner_desc(wavegen_desc* desc, wavegen_gerstner_wave* waves, uint32_t wave_count)
+{
+    memset(desc, 0, sizeof *desc);
+
+    desc->size = sizeof *desc;
+    desc->type = WAVEGEN_TYPE_GERSTNER;
+
+    desc->params.gerstner.waves = waves;
+    desc->params.gerstner.wave_count = wave_count;
+    desc->params.gerstner.speed_scale = 1.f;
+}
+
 static wavegen_generator* make_generator(void)
 {
     wavegen_desc desc;
@@ -53,6 +65,81 @@ static int test_create(void)
 
     wavegen_generator_destroy(gen);
     return report("create", ok);
+}
+
+static int test_create_gerstner(void)
+{
+    wavegen_desc desc;
+    wavegen_generator* gen = NULL;
+
+    wavegen_gerstner_wave waves[2] =
+    {
+        {0.5f, 8.f, {1.f, 0.f}, 0.5f},
+        {0.2f, 4.f, {0.f,1.f}, 0.3f}
+    };
+
+    fill_gerstner_desc(&desc, waves,2);
+
+    int ok = wavegen_create(&desc, &gen) == WAVEGEN_OK;
+
+    ok = ok && gen != NULL;
+
+    if (ok)
+    {
+        wavegen_xz point = {1.f, 2.f};
+        float height = 0.f;
+        wavegen_vec3 normal;
+
+        wavegen_sample_buffers out;
+        memset(&out, 0, sizeof out);
+
+        out.size = sizeof out;
+        out.height = &height;
+        out.normals = &normal;
+
+        ok = wavegen_generator_update(gen,0.016f) == WAVEGEN_OK;
+        ok = ok && wavegen_sample_points(gen, &point, 1, &out) == WAVEGEN_OK;
+
+        ok = ok && height == height;
+        ok = ok && normal.x == normal.x;
+        ok = ok && normal.y == normal.y;
+        ok = ok && normal.z == normal.z;
+        ok = ok && normal.y > 0.f;
+    }
+
+    wavegen_generator_destroy(gen);
+
+    return report("create_gerstner", ok);
+}
+
+static int test_gerstner_invalid(void)
+{
+    wavegen_desc desc;
+    wavegen_generator* gen = NULL;
+
+    wavegen_gerstner_wave wave = {0.5f, 8.f, {1.f, 0.f}, 0.5f};
+
+    fill_gerstner_desc(&desc, &wave, 1);
+
+    desc.params.gerstner.waves = NULL;
+    int ok = wavegen_create(&desc, &gen) == WAVEGEN_ERR_INVALID_ARG;
+
+    fill_gerstner_desc(&desc, &wave, 1);
+    desc.params.gerstner.wave_count = 0;
+    ok = ok && wavegen_create(&desc, &gen) == WAVEGEN_ERR_INVALID_ARG;
+
+    fill_gerstner_desc(&desc, &wave, 1);
+    wave.wavelength = 0.f;
+    ok = ok && wavegen_create(&desc, &gen) == WAVEGEN_ERR_INVALID_ARG;
+
+    fill_gerstner_desc(&desc, &wave, 1);
+    wave.direction.x = 0.f;
+    wave.direction.z = 0.f;
+    ok = ok && wavegen_create(&desc, &gen) == WAVEGEN_ERR_INVALID_ARG;
+
+    wavegen_generator_destroy(gen);
+
+    return report("gerstner_invalid", ok);
 }
 
 static int test_create_null_desc(void)
@@ -335,7 +422,7 @@ static int test_buoyancy_world(void)
 
 int main()
 {
-    const int total = 8;
+    const int total = 10;
     int pass = 0;
 
     pass += test_create();
@@ -346,6 +433,8 @@ int main()
     pass += test_sample_grid_too_smal();
     pass += test_sine_wave_values();
     pass += test_buoyancy_world();
+    pass += test_create_gerstner();
+    pass += test_gerstner_invalid();
 
     printf("%d / %d passed\n", pass, total);
     return (pass == total) ? 0 : 1;
