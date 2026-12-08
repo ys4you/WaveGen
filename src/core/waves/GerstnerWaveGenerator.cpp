@@ -156,9 +156,8 @@ WaveGen::Vector3 WaveGen::Waves::GerstnerWaveGenerator::GetNormalAt(float x, flo
 {
     const Evaluation surface = Solve(x,z);
     const Vector3 n = Cross(surface.tangentZ, surface.tangentX);
-    const float lenght = std::sqrt(n.x * n.x + n.z * n.z);
+    const float lenght = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
 
-    return {n.x / lenght, n.z / lenght};
-}
+    return {n.x / lenght, n.y / lenght, n.z / lenght};}
 
 
