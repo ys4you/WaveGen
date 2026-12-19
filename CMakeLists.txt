@@ -29,6 +29,7 @@ set(WAVEGEN_SOURCES
         src/core/buoyancy/SurfaceQuery.cpp
         src/core/buoyancy/BuoyancySolver.cpp
         src/core/buoyancy/BuoyancyWorld.cpp
+        src/core/buoyancy/HullSolver.cpp
         src/core/waves/GerstnerWaveGenerator.cpp
         src/core/waves/SineWaveGenerator.cpp
 )
@@ -64,6 +65,7 @@ if(WAVEGEN_BUILD_TOOLS)
             src/core/buoyancy/BuoyancySolver.cpp
             src/core/buoyancy/SurfaceQuery.cpp
             src/core/buoyancy/BuoyancyWorld.cpp
+            src/core/buoyancy/HullSolver.cpp
             src/core/waves/SineWaveGenerator.cpp
     )
 

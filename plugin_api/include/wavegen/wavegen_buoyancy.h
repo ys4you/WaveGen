@@ -67,6 +67,12 @@ WAVEGEN_EXPORT wavegen_result wavegen_buoyancy_world_register(wavegen_buoyancy_w
                                                                 const wavegen_probe* probes, size_t probe_count,
                                                                 const wavegen_buoyancy_params* params);
 
+WAVEGEN_EXPORT wavegen_result wavegen_buoyancy_world_register_hull(wavegen_buoyancy_world* world,
+                                                                    wavegen_body_handle body,
+                                                                    const wavegen_vec3* vertices, size_t vertex_count,
+                                                                    const uint32_t* indices, size_t index_count,
+                                                                    const wavegen_buoyancy_params* params);
+
 WAVEGEN_EXPORT wavegen_result wavegen_buoyancy_world_set_params(wavegen_buoyancy_world* world, wavegen_body_handle body,
                                                                 const wavegen_buoyancy_params* params);
 

@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 
 namespace WaveGen
 {
@@ -35,5 +36,15 @@ namespace WaveGen
         return {a.y * b.z - a.z * b.y,
                 a.z * b.x - a.x * b.z,
                 a.x * b.y - a.y * b.x};
+    }
+
+    inline float Dot(const Vector3& a, const Vector3& b)
+    {
+        return a.x * b.x + a.y * b.y + a.z * b.z;
+    }
+
+    inline float Length(const Vector3& v)
+    {
+        return std::sqrt(Dot(v, v));
     }
 }

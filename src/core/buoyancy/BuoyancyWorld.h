@@ -3,6 +3,7 @@
 #include "core/types/BuoyancyTypes.h"
 #include "core/waves/IWaveGenerator.h"
 #include "wavegen/wavegen_buoyancy.h"
+#include "core/buoyancy/HullSolver.h"
 
 #include <span>
 #include <unordered_map>
@@ -25,12 +26,15 @@ namespace WaveGen::Buoyancy
 
         wavegen_result Step(float dt);
 
+        wavegen_result RegisterHull(wavegen_body_handle body, Hull hull, const BuoyancyParams& params);
+
     private:
         struct Entry
         {
             std::vector<Probe> probes;
             BuoyancyParams params{};
             std::vector<ProbeSample> samples;
+            Hull hull;
         };
 
         bool HasValidAdapter() const;

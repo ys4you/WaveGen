@@ -1,6 +1,7 @@
 #include "core/buoyancy/BuoyancySolver.h"
 
 #include "core/buoyancy/BuoyancyWorld.h"
+#include "core/buoyancy/HullSolver.h"
 
 #include "MockWaveGenerator.h"
 
@@ -13,11 +14,35 @@
 #include <array>
 #include <algorithm>
 #include <numbers>
+#include <utility>
 
 using namespace WaveGen::Buoyancy;
 using namespace WaveGen::Tests;
 
 #pragma region util
+static Hull MakeCubeHull(float half)
+{
+    Hull hull;
+
+    hull.vertices =
+    {
+        {-half, -half, -half}, { half, -half, -half}, { half,  half, -half}, {-half,  half, -half},
+        {-half, -half,  half}, { half, -half,  half}, { half,  half,  half}, {-half,  half,  half}
+    };
+
+    hull.indices =
+    {
+        0, 1, 5,  0, 5, 4,   // bottom (-y)
+        3, 7, 6,  3, 6, 2,   // top    (+y)
+        4, 5, 6,  4, 6, 7,   // front  (+z)
+        1, 0, 3,  1, 3, 2,   // back   (-z)
+        1, 2, 6,  1, 6, 5,   // right  (+x)
+        0, 4, 7,  0, 7, 3    // left   (-x)
+    };
+
+    return hull;
+}
+
 static bool NearEqual(float a, float b, float epsilom = 0.0001f)
 {
     return std::abs(a-b) <= epsilom;
@@ -635,12 +660,100 @@ static bool TestInvalidHandle()
     return passed;
 }
 
+static bool TestHullHalfSubmergd()
+{
+    MockWaveGenerator waves(0.f);
+    BodyState body{};
+    body.centerOfMass = {0.f, 0.f, 0.f};
+
+    const Hull hull = MakeCubeHull(1.f);
+    BuoyancyParams params{};
+
+    const BuoyancyResult result = SolveHull(waves, body, hull, params);
+
+    const float expected = params.waterDensity * params.gravity * 4.f * 1.f; //39 240 N
+
+    const bool forceCorrect = NearEqual(result.force.y, expected, expected * 0.01f);
+    const bool horizontalZero = NearEqual(result.force.x, 0.f, 0.5f) && NearEqual(result.force.z, 0.f, 0.5f);
+
+    const bool torqueZero = NearEqual(result.torque.x, 0.f, 0.5f) &&
+                            NearEqual(result.torque.y, 0.f, 0.5f) &&
+                            NearEqual(result.torque.z, 0.f, 0.5f);
+
+    const bool passed = forceCorrect && horizontalZero && torqueZero;
+
+    std::printf(" Expected force: %.1f N, actual: %.1f N\n", expected, result.force.y);
+    std::printf("%-24s %s\n", "hull_half_submerged", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
+static bool TestHullDry()
+{
+    MockWaveGenerator waves(0.f);
+    BodyState body{};
+    body.centerOfMass = {0.f, 5.f, 0.f};
+
+    const Hull hull = MakeCubeHull(1.f);
+    const BuoyancyResult result = SolveHull(waves, body, hull, BuoyancyParams{});
+
+    const bool passed = NearEqual(result.force.x, 0.f) && NearEqual(result.force.y, 0.f) &&
+                        NearEqual(result.force.z, 0.f) && NearEqual(result.torque.y, 0.f);
+
+    std::printf("%-24s %s\n", "hull_dry", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
+static bool TestHullFullSubmerged()
+{
+    MockWaveGenerator waves(0.f);
+    BodyState body{};
+    body.centerOfMass = {0.f, -5.f, 0.f};
+    const Hull hull = MakeCubeHull(1.f);
+    const BuoyancyParams params{};
+
+    const BuoyancyResult result = SolveHull(waves, body, hull, params);
+
+    const float expected = params.waterDensity * params.gravity * 8.f; // 8 m^3 = 78 480 N
+
+    const bool passed = NearEqual(result.force.y, expected, expected * 0.01f) &&
+                    NearEqual(result.torque.x, 0.f, 0.5f) &&
+                    NearEqual(result.torque.z, 0.f, 0.5f);
+
+    std::printf("  Expected force: %.1f N, actual: %.1f N\n", expected, result.force.y);
+    std::printf("%-24s %s\n", "hull_fully_submerged", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
+static bool TestHullValidation()
+{
+    const Hull good = MakeCubeHull(1.f);
+    bool passed = IsValidHull(good);
+
+    Hull flipped = good;
+
+    for (size_t i = 0; i < flipped.indices.size(); ++i += 3)
+        std::swap(flipped.indices[i + 1], flipped.indices[i + 2]);
+
+    passed &= !IsValidHull(flipped);
+
+    Hull open = good;
+    open.indices.resize(good.indices.size() - 3);
+    passed &= !IsValidHull(open);
+
+    Hull outOfRange = good;
+    outOfRange.indices[0] = 99;
+    passed &= !IsValidHull(outOfRange);
+
+    std::printf("%-24s %s\n", "hull_validation", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
 #pragma endregion tests
 
 int main()
 {
     int passed = 0;
-    constexpr int total = 16;
+    constexpr int total = 20;
 
     passed += TestBuoyancyForce();
     passed += TestPartialSubmersion();
@@ -658,6 +771,10 @@ int main()
     passed += testTilt();
     passed += TestMockAdapter();
     passed += TestInvalidHandle();
+    passed += TestHullHalfSubmergd();
+    passed += TestHullDry();
+    passed += TestHullFullSubmerged();
+    passed += TestHullValidation();
 
     std::printf("%d / %d passed\n", passed, total);
 

@@ -77,9 +77,17 @@ namespace WaveGen::Buoyancy
                 {state.angular_velocity.x, state.angular_velocity.y, state.angular_velocity.z}
             };
 
-            entry.samples.resize(entry.probes.size());
+            BuoyancyResult result;
 
-            const BuoyancyResult result = SolveBuoyancy(waves, body, entry.probes, entry.params, entry.samples);
+            if (!entry.hull.indices.empty())
+            {
+                result = SolveHull(waves, body, entry.hull, entry.params);
+            }
+            else
+            {
+                entry.samples.resize(entry.probes.size());
+                result = SolveBuoyancy(waves, body, entry.probes, entry.params, entry.samples);
+            }
 
             const wavegen_vec3 force{result.force.x, result.force.y, result.force.z};
             const wavegen_vec3 torque{result.torque.x, result.torque.y, result.torque.z};
@@ -90,6 +98,25 @@ namespace WaveGen::Buoyancy
             adapter.apply_force_torque(adapter.user_data, handle, &force, &torque);
         }
 
+        return WAVEGEN_OK;
+    }
+
+    wavegen_result BuoyancyWorld::RegisterHull(wavegen_body_handle body, Hull hull, const BuoyancyParams& params)
+    {
+        if (!HasValidAdapter() || !IsValidHull(hull))
+            return WAVEGEN_ERR_INVALID_ARG;
+
+        if (!std::isfinite(params.waterDensity) || !std::isfinite(params.gravity) ||
+            !std::isfinite(params.damping) || !std::isfinite(params.drag))
+            return WAVEGEN_ERR_INVALID_ARG;
+
+        if (adapter.is_valid(adapter.user_data, body) == 0)
+            return WAVEGEN_ERR_INVALID_ARG;
+
+        Entry entry;
+        entry. params = params;
+        entry.hull = std::move(hull);
+        entries[body] = std::move(entry);
         return WAVEGEN_OK;
     }
 

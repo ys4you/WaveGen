@@ -1,4 +1,7 @@
 #pragma once
+#include <cstdint>
+#include <vector>
+
 #include "Quaternion.h"
 #include "Vector3.h"
 
@@ -46,5 +49,11 @@ namespace WaveGen::Buoyancy
     {
         Vector3 force{}; //world space, N
         Vector3 torque{}; //COM, worldspace, N*m
+    };
+
+    struct Hull
+    {
+        std::vector<Vector3> vertices; //body space, relative to COM
+        std::vector<uint32_t> indices; //3 per triangle. ccw
     };
 }

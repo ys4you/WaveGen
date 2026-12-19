@@ -3,6 +3,7 @@
 #include "wavegen/wavegen_buoyancy.h"
 
 #include <vector>
+#include <utility>
 
 using WaveGen::CApi::guard;
 
@@ -67,6 +68,29 @@ wavegen_result wavegen_buoyancy_world_register(wavegen_buoyancy_world* world, wa
         }
 
         return world->impl.Register(body, converted, ToCore(*params));
+    });
+}
+
+wavegen_result wavegen_buoyancy_world_register_hull(wavegen_buoyancy_world* world, wavegen_body_handle body,
+                                const wavegen_vec3* vertices, size_t vertex_count,
+                                const uint32_t* indices, size_t index_count,
+                                const wavegen_buoyancy_params* params)
+{
+    if (!world || !vertices || vertex_count == 0 || !indices || index_count == 0 ||
+        !params || params->size < sizeof(wavegen_buoyancy_params))
+        return WAVEGEN_ERR_INVALID_ARG;
+
+    return guard([&]() -> wavegen_result
+    {
+       WaveGen::Buoyancy::Hull hull;
+        hull.vertices.reserve(vertex_count);
+
+        for (size_t i = 0; i < vertex_count; ++i)
+            hull.vertices.push_back({vertices[i].x,vertices[i].y,vertices[i].z});
+
+        hull.indices.assign(indices, indices + index_count);
+
+        return world->impl.RegisterHull(body, std::move(hull), ToCore(*params));
     });
 }
 
