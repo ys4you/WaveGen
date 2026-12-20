@@ -20,14 +20,14 @@ using namespace WaveGen::Buoyancy;
 using namespace WaveGen::Tests;
 
 #pragma region util
-static Hull MakeCubeHull(float half)
+static Hull MakeBoxHull(float hx, float hy, float hz)
 {
     Hull hull;
 
     hull.vertices =
     {
-        {-half, -half, -half}, { half, -half, -half}, { half,  half, -half}, {-half,  half, -half},
-        {-half, -half,  half}, { half, -half,  half}, { half,  half,  half}, {-half,  half,  half}
+        {-hx, -hy, -hz}, { hx, -hy, -hz}, { hx,  hy, -hz}, {-hx,  hy, -hz},
+        {-hx, -hy,  hz}, { hx, -hy,  hz}, { hx,  hy,  hz}, {-hx,  hy,  hz}
     };
 
     hull.indices =
@@ -43,6 +43,11 @@ static Hull MakeCubeHull(float half)
     return hull;
 }
 
+static Hull MakeCubeHull(float half)
+{
+    return MakeBoxHull(half,half, half);
+}
+
 static bool NearEqual(float a, float b, float epsilom = 0.0001f)
 {
     return std::abs(a-b) <= epsilom;
@@ -52,6 +57,17 @@ static float angleDegrees(const WaveGen::Vector3& a, const WaveGen::Vector3& b)
 {
     const float dot = std::clamp(a.x * b.x + a.y * b.y + a.z * b.z, -1.f, 1.f);
     return std::acos(dot) * 180.f / std::numbers::pi_v<float>;
+}
+
+static BuoyancyResult SolveRolledBarge(float rollRadians)
+{
+    MockWaveGenerator waves(-0.2f); //hull at 0.3. water line at 0.2
+
+    BodyState body{};
+    body.rotation.z = std::sin(rollRadians * 0.5f);
+    body.rotation.w = std::cos(rollRadians * 0.5f);
+
+    return SolveHull(waves, body, MakeBoxHull(3.f, 0.5f, 3.f), BuoyancyParams{});
 }
 #pragma endregion util
 
@@ -748,12 +764,88 @@ static bool TestHullValidation()
     return passed;
 }
 
+static bool TestHullRighting()
+{
+    constexpr float roll = 0.05f; //about 2.9 deg
+
+    const BuoyancyResult flat = SolveRolledBarge(0.f);
+    const BuoyancyResult rolledPos = SolveRolledBarge(roll);
+    const BuoyancyResult rolledNeg = SolveRolledBarge(-roll);
+
+    const BuoyancyParams params{};
+    const float expectedLift = params.waterDensity * params.gravity * 36.f * 0.3f; //about 105 948
+
+    const bool flatLevel = NearEqual(flat.torque.y, 0.f, 0.5f);
+    const bool righting = rolledPos.torque.z < 0.f && rolledNeg.torque.z > 0.f;
+    const bool symmetric = NearEqual(rolledPos.torque.z, -rolledNeg.torque.z, std::abs(rolledPos.torque.z) * 0.01f);
+    const bool lift = NearEqual(rolledPos.force.y, expectedLift, expectedLift * 0.01f);
+
+    const bool passed = flatLevel && righting && symmetric && lift;
+
+    std::printf("  Torque z at +roll: %.1f, at -roll: %.1f N*m\n", rolledPos.torque.z, rolledNeg.torque.z);
+    std::printf("%-24s %s\n", "hull_righting", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
+static bool TestHullClipping()
+{
+    const BuoyancyParams params{};
+    const float sqrt2 = std::sqrt(2.f);
+
+    BodyState body{};
+    body.rotation.z = std::sin(std::numbers::pi_v<float> / 8.f); //45 deg
+    body.rotation.w = std::cos(std::numbers::pi_v<float> / 8.f);
+
+    bool passed = true;
+
+    for (const float waterHieght : {-1.2f, -0.8f, -0.4f, 0.f})
+    {
+        MockWaveGenerator waves(waterHieght);
+
+        const float d = waterHieght + sqrt2;
+        const float expected = params.waterDensity * params.gravity * 2.f * d * d;
+
+        const BuoyancyResult result = SolveHull(waves, body, MakeCubeHull(1.f), params);
+
+        const bool ok = NearEqual(result.force.y, expected, expected * 0.01f);
+        passed &= ok;
+
+        std::printf("  water %.1f: expected %.1f N, actual %.1f N %s\n",
+                    waterHieght, expected, result.force.y, ok ? "" : "<-- off");
+    }
+
+    std::printf("%-24s %s\n", "hull_clipping", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
+static bool TestHullWaterlineEdgeCases()
+{
+    BodyState body{};
+    const Hull cube = MakeCubeHull(1.f);
+    const BuoyancyParams params{};
+
+    MockWaveGenerator atBottom(-1.f);
+    const BuoyancyResult dry = SolveHull(atBottom, body, cube, params);
+
+    MockWaveGenerator atTop(1.f);
+    const BuoyancyResult full = SolveHull(atTop, body, cube, params);
+
+    const float expectedFull = params.waterDensity * params.gravity * 4.f * 2.f; //expected 78 480 N
+
+    const bool passed = std::isfinite(dry.force.y) && NearEqual(dry.force.y, 0.f) &&
+                        std::isfinite(full.force.y) && NearEqual(full.force.y, expectedFull, expectedFull * 0.01f) &&
+                        std::isfinite(full.torque.x) && std::isfinite(full.torque.z);
+
+    std::printf("%-24s %s\n", "hull_waterline_edge", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
 #pragma endregion tests
 
 int main()
 {
     int passed = 0;
-    constexpr int total = 20;
+    constexpr int total = 23;
 
     passed += TestBuoyancyForce();
     passed += TestPartialSubmersion();
@@ -775,6 +867,9 @@ int main()
     passed += TestHullDry();
     passed += TestHullFullSubmerged();
     passed += TestHullValidation();
+    passed += TestHullRighting();
+    passed += TestHullClipping();
+    passed += TestHullWaterlineEdgeCases();
 
     std::printf("%d / %d passed\n", passed, total);
 
