@@ -840,12 +840,31 @@ static bool TestHullWaterlineEdgeCases()
     return passed;
 }
 
+static bool TestHullTiltPresure()
+{
+    MockWaveGenerator waves(0.f);
+
+    BodyState body{};
+    const float half = std::numbers::pi_v<float> / 18.f; // half of 20 deg
+    body.rotation.z = std::sin(half);
+    body.rotation.w = std::cos(half);
+
+    const BuoyancyResult r = SolveHull(waves, body, MakeCubeHull(1.f), BuoyancyParams{});
+
+    const bool passed = NearEqual(r.force.y, 39240.f, 392.f) &&
+                        NearEqual(r.force.x, 0.f, 0.5f) && NearEqual(r.force.z, 0.f, 0.5f) &&
+                        NearEqual(r.torque.z, 1940.5f, 19.f) && NearEqual(r.torque.x, 0.f, 0.5f);
+
+    std::printf("%-24s %s\n", "hull_tilted_pressure", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
 #pragma endregion tests
 
 int main()
 {
     int passed = 0;
-    constexpr int total = 23;
+    constexpr int total = 24;
 
     passed += TestBuoyancyForce();
     passed += TestPartialSubmersion();
@@ -870,6 +889,7 @@ int main()
     passed += TestHullRighting();
     passed += TestHullClipping();
     passed += TestHullWaterlineEdgeCases();
+    passed += TestHullTiltPresure();
 
     std::printf("%d / %d passed\n", passed, total);
 

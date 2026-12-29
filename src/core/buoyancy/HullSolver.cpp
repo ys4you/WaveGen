@@ -84,7 +84,6 @@ namespace WaveGen::Buoyancy
             if (area < kMinTriangleArea)
                 return;
 
-            const float depth = (tri.v[0].depth + tri.v[1].depth + tri.v[2].depth) / 3.f;
             const Vector3 centroid = (tri.v[0].point + tri.v[1].point + tri.v[2].point) * (1.f / 3.f);
 
             const Vector3 offset = centroid - body.centerOfMass;
@@ -94,12 +93,26 @@ namespace WaveGen::Buoyancy
             const Vector3 force
             {
                 -params.drag * velocity.x * weight,
-                -0.5f * params.waterDensity * params.gravity * depth * normalArea.y - params.damping * velocity.y * weight,
+                -params.damping * velocity.y * weight,
                 -params.drag * velocity.z * weight
             };
 
             result.force += force;
             result.torque += Cross(offset, force);
+
+            for (int i = 0; i < 3; i++)
+            {
+                const WetVertex& a = tri.v[i];
+                const WetVertex& b = tri.v[(i+1) % 3];
+
+                const Vector3 mid = (a.point + b.point) * 0.5f;
+                const float midDepth = (a.depth + b.depth) * 0.5f;
+
+                const Vector3 pressureForce = normalArea * (-0.5f * params.waterDensity * params.gravity * midDepth / 3.f);
+
+                result.force += pressureForce;
+                result.torque += Cross(mid - body.centerOfMass, pressureForce);
+            }
         }
     }
 
