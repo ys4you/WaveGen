@@ -57,6 +57,13 @@ typedef struct wavegen_buoyancy_params
     float drag;
 } wavegen_buoyancy_params;
 
+typedef struct wavegen_drag_params
+{
+    uint32_t size;
+    float pressure_drag; // coefficient along normal, >= 0
+    float skin_friction; //coefficient along the surface, >==
+} wavegen_drag_params;
+
 WAVEGEN_EXPORT wavegen_result wavegen_buoyancy_world_create(wavegen_generator* generator,
                                                             const wavegen_physics_adapter* adapter,
                                                             wavegen_buoyancy_world** out_world);
@@ -92,6 +99,9 @@ WAVEGEN_EXPORT wavegen_result wavegen_buoyancy_world_get_probe_samples(const wav
 
 WAVEGEN_EXPORT wavegen_result wavegen_buoyancy_world_step(wavegen_buoyancy_world* world, float dt);
 
+WAVEGEN_EXPORT wavegen_result wavegen_buoyancy_world_set_drag_params(wavegen_buoyancy_world* world,
+                                                                    wavegen_body_handle body,
+                                                                    const wavegen_drag_params* params);
 
 #ifdef __cplusplus
 }

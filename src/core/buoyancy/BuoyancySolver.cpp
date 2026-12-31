@@ -90,8 +90,7 @@ namespace WaveGen::Buoyancy
             result.torque = result.torque + torque;
         }
 
-        std::cout << "Total buoyancy force: "
-                  << result.force.y << '\n';
+        //std::cout << "Total buoyancy force: " << result.force.y << '\n';
 
         return result;
     }

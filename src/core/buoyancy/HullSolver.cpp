@@ -77,7 +77,7 @@ namespace WaveGen::Buoyancy
         }
 
         void AddWetTriangleForce(const WetTriangle& tri, const BodyState& body, const BuoyancyParams& params,
-                                float totalArea, BuoyancyResult& result)
+                                const DragParams& dragParams, float totalArea, BuoyancyResult& result)
         {
             const Vector3& normalArea = Cross(tri.v[1].point - tri.v[0].point, tri.v[2].point - tri.v[0].point);
             const float area = 0.5f * Length(normalArea);
@@ -113,6 +113,18 @@ namespace WaveGen::Buoyancy
                 result.force += pressureForce;
                 result.torque += Cross(mid - body.centerOfMass, pressureForce);
             }
+
+            //quadratic drag, water assumed still
+            const Vector3 n = normalArea * (0.5f / area);
+            const float vn = Dot(velocity, n);
+            const Vector3 vt = velocity - n * vn;
+            const float k = -0.5f * params.waterDensity * area;
+
+            const Vector3 dragForce = n * (k * dragParams.pressureDrag * std::abs(vn) * vn)
+                                    + vt * (k * dragParams.skinFriction * Length(vt));
+
+            result.force += dragForce;
+            result.torque += Cross(offset, dragForce);
         }
     }
 
@@ -156,7 +168,7 @@ namespace WaveGen::Buoyancy
     }
 
     BuoyancyResult SolveHull(const Waves::IWaveGenerator& waves, const BodyState& body,
-                             const Hull& hull, const BuoyancyParams& params)
+                             const Hull& hull, const BuoyancyParams& params, const DragParams& dragParams)
     {
         BuoyancyResult result;
 
@@ -194,7 +206,7 @@ namespace WaveGen::Buoyancy
             const int count = ClipToWater(corners, pieces);
 
             for (int p = 0; p < count; ++p)
-                AddWetTriangleForce(pieces[p], body, params, totalArea, result);
+                AddWetTriangleForce(pieces[p], body, params, dragParams, totalArea, result);
         }
 
         const Vector3& f = result.force;

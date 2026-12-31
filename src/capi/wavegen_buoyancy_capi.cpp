@@ -155,5 +155,16 @@ wavegen_result wavegen_buoyancy_world_step(wavegen_buoyancy_world* world, float 
         return WAVEGEN_ERR_INVALID_ARG;
 
     return guard([&]() -> wavegen_result {return world->impl.Step(dt);});
+}
 
+wavegen_result wavegen_buoyancy_world_set_drag_params(wavegen_buoyancy_world* world, wavegen_body_handle body,
+                                                      const wavegen_drag_params* params)
+{
+    if (!world || !params || params->size < sizeof(wavegen_drag_params))
+        return WAVEGEN_ERR_INVALID_ARG;
+
+    return guard([&]() -> wavegen_result
+    {
+        return world->impl.SetDragParams(body, {params->pressure_drag, params->skin_friction});
+    });
 }

@@ -859,12 +859,36 @@ static bool TestHullTiltPresure()
     return passed;
 }
 
+static bool TestHullDrag()
+{
+    MockWaveGenerator waves(0.f);
+    BodyState body{};
+    body.centerOfMass = {0.f, -5.f, 0.f}; //fully under watter
+    body.linearVelocity = {2.f, 0.f, 0.f};
+    const Hull cube = MakeCubeHull(1.f);
+
+    const BuoyancyResult pressure = SolveHull(waves, body, cube, BuoyancyParams{}, {1.f, 0.f});
+    const BuoyancyResult skin = SolveHull(waves, body, cube, BuoyancyParams{}, {0.f, 0.01f});
+
+    body.linearVelocity = {0.f, 0.f, 0.f};
+
+    const BuoyancyResult still = SolveHull(waves, body, cube, BuoyancyParams{}, {1.f, 0.01f});
+
+    const bool passed = NearEqual(pressure.force.x, -16000.f, 10.f) &&
+                        NearEqual(skin.force.x, -320.f, 1.f) &&
+                        NearEqual(still.force.x, 0.f, 0.5f);
+
+    std::printf("%-24s %s\n", "hull_drag", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
+
 #pragma endregion tests
 
 int main()
 {
     int passed = 0;
-    constexpr int total = 24;
+    constexpr int total = 25;
 
     passed += TestBuoyancyForce();
     passed += TestPartialSubmersion();
@@ -890,6 +914,7 @@ int main()
     passed += TestHullClipping();
     passed += TestHullWaterlineEdgeCases();
     passed += TestHullTiltPresure();
+    passed += TestHullDrag();
 
     std::printf("%d / %d passed\n", passed, total);
 

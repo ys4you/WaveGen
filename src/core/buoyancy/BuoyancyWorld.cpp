@@ -81,7 +81,7 @@ namespace WaveGen::Buoyancy
 
             if (!entry.hull.indices.empty())
             {
-                result = SolveHull(waves, body, entry.hull, entry.params);
+                result = SolveHull(waves, body, entry.hull, entry.params, entry.dragParams);
             }
             else
             {
@@ -117,6 +117,21 @@ namespace WaveGen::Buoyancy
         entry. params = params;
         entry.hull = std::move(hull);
         entries[body] = std::move(entry);
+        return WAVEGEN_OK;
+    }
+
+    wavegen_result BuoyancyWorld::SetDragParams(wavegen_body_handle body, const DragParams& params)
+    {
+        const auto it = entries.find(body);
+
+        if (it == entries.end() || it->second.hull.indices.empty())
+            return WAVEGEN_ERR_INVALID_ARG;
+
+        if (!std::isfinite(params.pressureDrag) || !std::isfinite(params.skinFriction)
+            || params.pressureDrag < 0.f || params.skinFriction < 0.f)
+            return WAVEGEN_ERR_INVALID_ARG;
+
+        it->second.dragParams = params;
         return WAVEGEN_OK;
     }
 

@@ -7,6 +7,7 @@ namespace WaveGen::Buoyancy
 {
     bool IsValidHull(const Hull& hull);
 
-    BuoyancyResult SolveHull(const Waves::IWaveGenerator& waves, const BodyState& body, const Hull& hull, const BuoyancyParams& params);
+    BuoyancyResult SolveHull(const Waves::IWaveGenerator& waves, const BodyState& body, const Hull& hull,
+                            const BuoyancyParams& params, const DragParams& dragParams = {});
 
 }

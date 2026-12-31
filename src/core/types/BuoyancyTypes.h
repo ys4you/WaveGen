@@ -31,6 +31,12 @@ namespace WaveGen::Buoyancy
         float drag = 0.f;
     };
 
+    struct DragParams
+    {
+        float pressureDrag = 0.f;
+        float skinFriction = 0.f;
+    };
+
     struct SurfaceSample
     {
         float height = 0.f;

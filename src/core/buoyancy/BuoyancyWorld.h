@@ -28,6 +28,8 @@ namespace WaveGen::Buoyancy
 
         wavegen_result RegisterHull(wavegen_body_handle body, Hull hull, const BuoyancyParams& params);
 
+        wavegen_result SetDragParams(wavegen_body_handle body, const DragParams& params);
+
     private:
         struct Entry
         {
@@ -35,6 +37,7 @@ namespace WaveGen::Buoyancy
             BuoyancyParams params{};
             std::vector<ProbeSample> samples;
             Hull hull;
+            DragParams dragParams{};
         };
 
         bool HasValidAdapter() const;
