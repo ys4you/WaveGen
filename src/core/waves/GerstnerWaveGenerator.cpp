@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <iterator>
 
 namespace
 {
@@ -11,23 +12,58 @@ namespace
 
     const int kMaxIterations = 16;
     const float kTolerance = 0.0001f; // m
+
+    const float kPi = std::numbers::pi_v<float>;
+
+    using WaveGen::Waves::ParamInfo;
+    using WaveGen::Waves::ParamType;
+
+    enum WaveParam : std::size_t
+    {
+        kAmplitude,
+        kWavelength,
+        kDirection,
+        kChoppiness,
+        kParamsPerWave
+    };
+
+    constexpr ParamInfo kSpeedParam {"Speed scale", ParamType::Float, -5.f, 5.f};
+
+    // min and max for each setting, same order as WaveParam
+    constexpr ParamInfo kWaveRanges[kParamsPerWave]
+    {
+        {"", ParamType::Float, 0.f, 5.f},    // amplitude
+        {"", ParamType::Float, 1.f, 100.f},  // wavelength
+        {"", ParamType::Float, 0.f, 360.f},  // direction
+        {"", ParamType::Float, 0.f, 1.f},    // choppiness
+    };
+
+    constexpr const char* kWaveNames[WaveGen::Waves::GerstnerWaveGenerator::kMaxWaves][kParamsPerWave]
+    {
+        {"Wave 1 Amplitude", "Wave 1 Wavelength", "Wave 1 Direction (deg)", "Wave 1 Choppiness"},
+        {"Wave 2 Amplitude", "Wave 2 Wavelength", "Wave 2 Direction (deg)", "Wave 2 Choppiness"},
+        {"Wave 3 Amplitude", "Wave 3 Wavelength", "Wave 3 Direction (deg)", "Wave 3 Choppiness"},
+        {"Wave 4 Amplitude", "Wave 4 Wavelength", "Wave 4 Direction (deg)", "Wave 4 Choppiness"},
+        {"Wave 5 Amplitude", "Wave 5 Wavelength", "Wave 5 Direction (deg)", "Wave 5 Choppiness"},
+        {"Wave 6 Amplitude", "Wave 6 Wavelength", "Wave 6 Direction (deg)", "Wave 6 Choppiness"},
+        {"Wave 7 Amplitude", "Wave 7 Wavelength", "Wave 7 Direction (deg)", "Wave 7 Choppiness"},
+        {"Wave 8 Amplitude", "Wave 8 Wavelength", "Wave 8 Direction (deg)", "Wave 8 Choppiness"},
+    };
 }
 
 WaveGen::Waves::GerstnerWaveGenerator::GerstnerWaveGenerator(const GerstnerSettings& settings)
     : speedScale_(settings.speedScale)
 {
     const std::size_t count = std::min(settings.waves.size(), kMaxWaves);
-    float steepness = 0.f;
 
     for (std::size_t i = 0; i < count; ++i)
     {
         const GerstnerWave& in = settings.waves[i];
 
         Wave wave;
-        wave.amplitude = std::max(in.amplitude,0.f);
-        wave.k = kTwoPi / std::max(in.wavelength, 0.1f);
-        wave.omega = std::sqrt(kGravity * wave.k);
-        wave.horizontal = std::clamp(in.choppiness, 0.f, 1.f) * wave.amplitude;
+        wave.amplitude = std::max(in.amplitude, 0.f);
+        wave.wavelength = std::max(in.wavelength, 0.1f);
+        wave.choppiness = std::clamp(in.choppiness, 0.f, 1.f);
 
         const float length = std::sqrt(in.dirX * in.dirX + in.dirZ * in.dirZ);
         if (length > 0.f)
@@ -36,18 +72,107 @@ WaveGen::Waves::GerstnerWaveGenerator::GerstnerWaveGenerator(const GerstnerSetti
             wave.dirZ = in.dirZ / length;
         }
 
-        steepness += wave.horizontal * wave.k;
         waves_.push_back(wave);
     }
 
-    //crest fold into loops
-    if (steepness > kMaxSteepness)
-    {
-        const float scale = kMaxSteepness / steepness;
+    Refresh();
+}
 
-        for (Wave& wave : waves_)
-            wave.horizontal *= scale;
+void WaveGen::Waves::GerstnerWaveGenerator::Refresh()
+{
+    float steepness = 0.f;
+
+    for (Wave& wave : waves_)
+    {
+        wave.k = kTwoPi / wave.wavelength;
+        wave.omega = std::sqrt(kGravity * wave.k);
+        wave.horizontal = wave.choppiness * wave.amplitude;
+        steepness += wave.horizontal * wave.k;
     }
+
+    //crest fold into loops
+    choppinessScale_ = steepness > kMaxSteepness ? kMaxSteepness / steepness : 1.f;
+
+    for (Wave& wave : waves_)
+        wave.horizontal *= choppinessScale_;
+}
+
+size_t WaveGen::Waves::GerstnerWaveGenerator::GetParamCount() const
+{
+    return 1 + waves_.size() * kParamsPerWave;
+}
+
+WaveGen::Waves::ParamInfo WaveGen::Waves::GerstnerWaveGenerator::GetParamInfo(size_t index) const
+{
+    if (index >= GetParamCount())
+        return {};
+    if (index == 0)
+        return kSpeedParam;
+
+    const size_t wave = (index - 1) / kParamsPerWave;
+    const size_t setting = (index - 1) % kParamsPerWave;
+
+    ParamInfo info = kWaveRanges[setting];
+    info.name = kWaveNames[wave][setting];
+    return info;
+}
+
+float WaveGen::Waves::GerstnerWaveGenerator::GetParam(size_t index) const
+{
+    if (index >= GetParamCount())
+        return 0.f;
+    if (index == 0)
+        return speedScale_;
+
+    const Wave& wave = waves_[(index - 1) / kParamsPerWave];
+
+    switch ((index - 1) % kParamsPerWave)
+    {
+        case kAmplitude: return wave.amplitude;
+        case kWavelength: return wave.wavelength;
+        case kDirection:
+        {
+            const float deg = std::atan2(wave.dirZ, wave.dirX) * 180.f / kPi;
+            return deg < 0.f ? deg + 360.f : deg;
+        }
+        case kChoppiness: return wave.choppiness * choppinessScale_; // value in use
+        default: return 0.f;
+    }
+}
+
+bool WaveGen::Waves::GerstnerWaveGenerator::SetParam(size_t index, float value)
+{
+    if (index >= GetParamCount() || !std::isfinite(value))
+        return false;
+
+    const ParamInfo info = GetParamInfo(index);
+    value = std::clamp(value, info.min, info.max);
+
+    if (index == 0)
+    {
+        speedScale_ = value;
+        return true;
+    }
+
+    Wave& wave = waves_[(index - 1) / kParamsPerWave];
+
+    switch ((index - 1) % kParamsPerWave)
+    {
+        case kAmplitude: wave.amplitude = value; break;
+        case kWavelength: wave.wavelength = value; break;
+        case kDirection:
+        {
+            const float rad = value * kPi / 180.f;
+            wave.dirX = std::cos(rad);
+            wave.dirZ = std::sin(rad);
+            break;
+        }
+        case kChoppiness: wave.choppiness = value; break;
+        default: return false;
+    }
+
+    Refresh();
+    return true;
 }
 
 WaveGen::Vector3 WaveGen::Waves::GerstnerWaveGenerator::DisplacePoint(float restX, float restZ) const

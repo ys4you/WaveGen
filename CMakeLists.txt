@@ -67,6 +67,7 @@ if(WAVEGEN_BUILD_TOOLS)
             src/core/buoyancy/BuoyancyWorld.cpp
             src/core/buoyancy/HullSolver.cpp
             src/core/waves/SineWaveGenerator.cpp
+            src/core/waves/GerstnerWaveGenerator.cpp
     )
 
     target_include_directories(buoyancy_tests PRIVATE

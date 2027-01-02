@@ -8,6 +8,7 @@
 #include "adapters/mock/MockBody.h"
 #include "adapters/mock/MockWorld.h"
 #include "core/waves/SineWaveGenerator.h"
+#include "core/waves/GerstnerWaveGenerator.h"
 
 #include <cmath>
 #include <cstdio>
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <numbers>
 #include <utility>
+#include <iterator>
 
 using namespace WaveGen::Buoyancy;
 using namespace WaveGen::Tests;
@@ -882,13 +884,110 @@ static bool TestHullDrag()
     return passed;
 }
 
+static WaveGen::Waves::GerstnerSettings MakeBeeWaves()
+{
+    WaveGen::Waves::GerstnerSettings settings;
+    settings.waves =
+    {
+        {0.9f, 30.f, 1.f, 0.f, 0.9f},
+        {0.45f, 18.f, 0.7f, 0.7f, 0.8f},
+        {0.2f, 10.f, 0.2f, -1.f, 0.7f},
+    };
+    return settings;
+}
+
+static bool TestGerstnerParamChangesHeight()
+{
+    using WaveGen::Waves::GerstnerWaveGenerator;
+
+    // speed, then amplitude, wavelength, direction, choppiness per wave
+    constexpr float values[] =
+    {
+        2.f,
+        1.2f, 22.f, 90.f, 0.4f,
+        0.7f, 14.f, 135.f, 0.3f,
+        0.5f, 7.f, 45.f, 0.1f,
+    };
+
+    bool passed = GerstnerWaveGenerator(MakeBeeWaves()).GetParamCount() == std::size(values);
+
+    for (int i = 0; i < std::size(values); ++i)
+    {
+        GerstnerWaveGenerator before(MakeBeeWaves());
+        GerstnerWaveGenerator after(MakeBeeWaves());
+
+        passed &= after.SetParam(i, values[i]);
+        passed &= NearEqual(after.GetParam(i), values[i], 0.001f);
+
+        before.Update(1.f);
+        after.Update(1.f);
+
+        float largest = 0.f;
+        for (float x = -20; x <= 20.f; x += 3.7f)
+            for (float z = -20; z <= 20.f; z += 4.3f)
+                largest = std::max(largest, std::abs(after.GetHeightAt(x,z) - before.GetHeightAt(x,z)));
+
+        if (largest <= 0.005f)
+        {
+            std::printf("  %s did not change the height\n", after.GetParamInfo(i).name);
+            passed = false;
+        }
+    }
+
+    std::printf("%-24s %s\n", "gerstner_param_height", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
+static bool TestGerstnerParamSteepness()
+{
+    WaveGen::Waves::GerstnerWaveGenerator waves(MakeBeeWaves());
+    bool passed = true;
+
+    for (size_t wave = 0; wave < 3; ++wave)
+    {
+        passed &= waves.SetParam(1 + wave * 4, 5.f); //amplitude
+        passed &= waves.SetParam(2 + wave * 4, 1.f); //wavelength
+        passed &= waves.SetParam(4 + wave * 4, 1.f); //choppiness
+    }
+
+    float steepness = 0.f;
+    for (size_t wave = 0; wave < 3; ++wave)
+    {
+        const float k = 2.f * std::numbers::pi_v<float> / waves.GetParam(2 + wave * 4);
+        steepness += waves. GetParam(4 + wave * 4) * waves.GetParam(1 + wave * 4) * k;
+    }
+    passed &= steepness <= WaveGen::Waves::GerstnerWaveGenerator::kMaxSteepness + 0.001f;
+
+    for (size_t wave = 0; wave < 3; ++wave)
+        passed &= waves.SetParam(1 + wave * 4, 0.01f);
+
+    passed &= NearEqual(waves.GetParam(4), 1.f, 0.001f);
+
+    std::printf("%-24s %s\n", "gerstner_param_steep", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
+static bool TestGerstnerParamInvalid()
+{
+    WaveGen::Waves::GerstnerWaveGenerator waves(MakeBeeWaves());
+
+    bool passed = !waves.SetParam(1, std::nanf(""));
+    passed &= NearEqual(waves.GetParam(1), 0.9f);
+    passed &= !waves.SetParam(waves.GetParamCount(), 1.f);
+
+    passed &= waves.SetParam(2, -5.f); // wavelength is clamped, never 0 or below
+    passed &= NearEqual(waves.GetParam(2), 1.f);
+
+    std::printf("%-24s %s\n", "gerstner_param_invalid", passed ? "PASS" : "FAIL");
+    return passed;
+}
 
 #pragma endregion tests
 
 int main()
 {
     int passed = 0;
-    constexpr int total = 25;
+    constexpr int total = 28;
 
     passed += TestBuoyancyForce();
     passed += TestPartialSubmersion();
@@ -915,6 +1014,9 @@ int main()
     passed += TestHullWaterlineEdgeCases();
     passed += TestHullTiltPresure();
     passed += TestHullDrag();
+    passed += TestGerstnerParamChangesHeight();
+    passed += TestGerstnerParamSteepness();
+    passed += TestGerstnerParamInvalid();
 
     std::printf("%d / %d passed\n", passed, total);
 

@@ -41,6 +41,11 @@ namespace WaveGen::Waves
 
         Vector3 GetNormalAt(float x, float z) const override;
 
+        size_t GetParamCount() const override;
+        ParamInfo GetParamInfo(size_t) const override;
+        float GetParam(size_t) const override;
+        bool SetParam(size_t, float) override;
+
         explicit GerstnerWaveGenerator(const GerstnerSettings& settings);
 
         WaveGen::Vector3 DisplacePoint(float restX, float restZ) const;
@@ -60,6 +65,8 @@ namespace WaveGen::Waves
             float dirX = 1.f;
             float dirZ = 0.f;
             float phase = 0.f; //advances in Update
+            float wavelength = 10.f; // m
+            float choppiness = 0.f;
         };
 
         struct Evaluation
@@ -73,8 +80,11 @@ namespace WaveGen::Waves
 
         Evaluation Solve(float x, float z) const;
 
+        void Refresh();
+
         std::vector<Wave> waves_;
         float speedScale_ = 1.f;
+        float choppinessScale_ = 1.f;
     };
 }
 
